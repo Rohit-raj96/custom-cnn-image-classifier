@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+outputs/
+models/
+_model_src/
+.pytest_cache/
+.coverage
+*.part
