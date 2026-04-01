@@ -7,17 +7,18 @@ import urllib.request
 from pathlib import Path
 
 
+DEFAULT_DOWNLOAD_TIMEOUT = 60
 MODEL_DIR = Path("models") / "mobilenet_ssd"
 MODEL_FILES = {
     "config": {
         "path": MODEL_DIR / "deploy.prototxt",
         "url": "https://raw.githubusercontent.com/chuanqi305/MobileNet-SSD/master/deploy.prototxt",
-        "sha256": None,
+        "sha256": "2d180f723b3109e21f8287f6b3c691390d07b60eed998327cd3259ffa0e50608",
     },
     "weights": {
         "path": MODEL_DIR / "mobilenet_iter_73000.caffemodel",
         "url": "https://raw.githubusercontent.com/chuanqi305/MobileNet-SSD/master/mobilenet_iter_73000.caffemodel",
-        "sha256": None,
+        "sha256": "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7",
     },
 }
 
@@ -30,12 +31,12 @@ def sha256_for_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_file(url: str, destination: Path) -> None:
+def download_file(url: str, destination: Path, timeout: int = DEFAULT_DOWNLOAD_TIMEOUT) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = destination.with_suffix(destination.suffix + ".part")
 
     try:
-        with urllib.request.urlopen(url) as response, temporary_path.open("wb") as output_file:
+        with urllib.request.urlopen(url, timeout=timeout) as response, temporary_path.open("wb") as output_file:
             shutil.copyfileobj(response, output_file)
         temporary_path.replace(destination)
     except urllib.error.URLError as error:

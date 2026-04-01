@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
-import re
+import io
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest import mock
 
 import app
 
@@ -52,6 +53,28 @@ class AppHelperTests(unittest.TestCase):
         self.assertTrue(app.is_video_file(Path("clip.MP4")))
         self.assertFalse(app.is_image_file(Path("notes.txt")))
         self.assertFalse(app.is_video_file(Path("archive.zip")))
+
+    def test_validate_arguments_rejects_invalid_confidence(self) -> None:
+        args = SimpleNamespace(confidence=1.5, max_frames=0)
+
+        with self.assertRaisesRegex(RuntimeError, "confidence"):
+            app.validate_arguments(args)
+
+    def test_validate_arguments_rejects_negative_max_frames(self) -> None:
+        args = SimpleNamespace(confidence=0.5, max_frames=-1)
+
+        with self.assertRaisesRegex(RuntimeError, "max-frames"):
+            app.validate_arguments(args)
+
+    def test_main_returns_error_code_for_runtime_failures(self) -> None:
+        stderr = io.StringIO()
+
+        with mock.patch.object(app, "run", side_effect=RuntimeError("broken source")):
+            with mock.patch("sys.stderr", stderr):
+                exit_code = app.main()
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("Error: broken source", stderr.getvalue())
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -60,6 +61,14 @@ def default_report_path() -> Path:
     return Path("outputs") / f"report_{timestamp}.json"
 
 
+def validate_arguments(args: argparse.Namespace) -> None:
+    if not 0 <= args.confidence <= 1:
+        raise RuntimeError("--confidence must be between 0 and 1.")
+
+    if args.max_frames < 0:
+        raise RuntimeError("--max-frames must be 0 or greater.")
+
+
 def ensure_output_parent(path: Path | None) -> None:
     if path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,7 +116,10 @@ def open_writer(output_path: Path, fps: float, frame_size: tuple[int, int]):
     cv2, _, _, _ = import_runtime_dependencies()
     ensure_output_parent(output_path)
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-    return cv2.VideoWriter(str(output_path), fourcc, fps, frame_size)
+    writer = cv2.VideoWriter(str(output_path), fourcc, fps, frame_size)
+    if not writer.isOpened():
+        raise RuntimeError(f"Unable to create output video: {output_path}")
+    return writer
 
 
 def is_image_file(source: Path) -> bool:
@@ -173,43 +185,48 @@ def process_stream(
     if fps <= 0:
         fps = 20.0
 
-    while True:
-        grabbed, frame = capture.read()
-        if not grabbed:
-            break
-
-        frame_index += 1
-        detections = detector.detect(frame)
-        annotated_frame = draw_detections(frame, detections)
-
-        label_counter.update(detection.label for detection in detections)
-        if detections:
-            total_detections.append(
-                {
-                    "frame_index": frame_index,
-                    "detections": [detection.to_dict() for detection in detections],
-                }
-            )
-
-        if output_path is not None and writer is None:
-            height, width = annotated_frame.shape[:2]
-            writer = open_writer(output_path, fps, (width, height))
-
-        if writer is not None:
-            writer.write(annotated_frame)
-
-        if display:
-            cv2.imshow("Object Detection", annotated_frame)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+    try:
+        while True:
+            grabbed, frame = capture.read()
+            if not grabbed:
                 break
 
-        if max_frames and frame_index >= max_frames:
-            break
+            frame_index += 1
+            detections = detector.detect(frame)
+            annotated_frame = draw_detections(frame, detections)
 
-    capture.release()
-    if writer is not None:
-        writer.release()
-    cv2.destroyAllWindows()
+            label_counter.update(detection.label for detection in detections)
+            if detections:
+                total_detections.append(
+                    {
+                        "frame_index": frame_index,
+                        "detections": [detection.to_dict() for detection in detections],
+                    }
+                )
+
+            if output_path is not None and writer is None:
+                height, width = annotated_frame.shape[:2]
+                writer = open_writer(output_path, fps, (width, height))
+
+            if writer is not None:
+                writer.write(annotated_frame)
+
+            if display:
+                cv2.imshow("Object Detection", annotated_frame)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+
+            if max_frames and frame_index >= max_frames:
+                break
+    finally:
+        capture.release()
+        if writer is not None:
+            writer.release()
+        if display:
+            try:
+                cv2.destroyAllWindows()
+            except cv2.error:
+                pass
 
     payload = {
         "mode": "stream",
@@ -230,8 +247,9 @@ def process_stream(
         print(f"Annotated video saved to: {output_path}")
 
 
-def main() -> None:
+def run() -> int:
     args = parse_arguments()
+    validate_arguments(args)
     report_path = args.report or default_report_path()
 
     _, _, MobileNetSSDDetector, _ = import_runtime_dependencies()
@@ -242,7 +260,7 @@ def main() -> None:
 
     if args.download_only:
         print("Model files are ready in the models directory.")
-        return
+        return 0
 
     if not args.source:
         raise RuntimeError("Please provide --source. Use an image path, video path, or webcam index such as 0.")
@@ -250,7 +268,7 @@ def main() -> None:
     source_path = Path(args.source)
     if source_path.exists() and is_image_file(source_path):
         process_image(detector, source_path, args.output, report_path)
-        return
+        return 0
 
     if source_path.exists() and is_video_file(source_path):
         process_stream(
@@ -261,7 +279,7 @@ def main() -> None:
             display=not args.no_display,
             max_frames=args.max_frames,
         )
-        return
+        return 0
 
     if args.source.isdigit():
         process_stream(
@@ -272,12 +290,23 @@ def main() -> None:
             display=not args.no_display,
             max_frames=args.max_frames,
         )
-        return
+        return 0
 
     raise RuntimeError(
         "Unsupported source. Provide an existing image, an existing video, or a webcam index such as 0."
     )
 
 
+def main() -> int:
+    try:
+        return run()
+    except KeyboardInterrupt:
+        print("Interrupted by user.", file=sys.stderr)
+        return 130
+    except RuntimeError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
