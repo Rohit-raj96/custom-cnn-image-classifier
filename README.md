@@ -1,37 +1,36 @@
 # Object Detection on Custom Images
 
-This project uses OpenCV's DNN module with a pre-trained MobileNet-SSD model to detect common objects in:
+This project performs object detection on images, video files, and webcam streams with OpenCV's DNN module and a pre-trained MobileNet-SSD model. The application draws bounding boxes around detected objects, saves optional annotated output, and writes a JSON report summarizing the run.
 
-- Custom images
-- Video files
-- Live webcam streams
+## What the project does
 
-It produces annotated output and a JSON report with label counts and detection details.
+- Runs object detection on a single image, a video file, or a live webcam feed
+- Downloads the required MobileNet-SSD model files automatically on first use
+- Saves an annotated image or video when `--output` is provided
+- Generates a JSON report with detection counts and detailed bounding-box data
+- Supports headless execution with `--no-display` for non-GUI environments
 
-## Features
+## Project layout
 
-- Automatic model download on first run
-- Object detection on images, videos, and webcam input
-- Real-time webcam inference with bounding boxes
-- Label-based reporting in JSON format
-- Optional saving of annotated images and videos
+```text
+.
+|-- app.py            # CLI entrypoint and runtime workflow
+|-- detector.py       # MobileNet-SSD inference and drawing helpers
+|-- model_utils.py    # Model download and verification utilities
+|-- requirements.txt  # Python dependencies
+`-- outputs/          # Generated reports and annotated files
+```
 
-## Tech Stack
+## Supported classes
 
-- Python
-- OpenCV
-- Pre-trained MobileNet-SSD (Caffe)
-
-## Supported Classes
-
-The bundled pre-trained model recognizes Pascal VOC classes:
+The bundled MobileNet-SSD model detects these Pascal VOC labels:
 
 `aeroplane, bicycle, bird, boat, bottle, bus, car, cat, chair, cow, diningtable, dog, horse, motorbike, person, pottedplant, sheep, sofa, train, tvmonitor`
 
 ## Setup
 
 1. Create and activate a virtual environment.
-2. Install dependencies:
+2. Install dependencies.
 
 ```bash
 pip install -r requirements.txt
@@ -39,43 +38,49 @@ pip install -r requirements.txt
 
 ## Usage
 
-### 1. Detect objects in an image
+### Detect objects in an image
 
 ```bash
 python app.py --source sample.jpg --output outputs/annotated_sample.jpg
 ```
 
-### 2. Detect objects in a video
+### Detect objects in a video
 
 ```bash
 python app.py --source sample.mp4 --output outputs/annotated_video.mp4
 ```
 
-### 3. Real-time webcam detection
+### Detect objects from a webcam
 
 ```bash
 python app.py --source 0
 ```
 
-Press `q` to stop the live window.
+Press `q` to stop the webcam preview window.
 
-### 4. Run without a display window
+### Run without opening a preview window
 
 ```bash
 python app.py --source sample.mp4 --no-display --output outputs/annotated_video.mp4
 ```
 
-### 5. Download model files only
+### Download model files only
 
 ```bash
 python app.py --download-only
 ```
 
-## Report Format
+### Limit the number of processed frames
 
-Each run creates a JSON report in `outputs/` unless you provide `--report`.
+```bash
+python app.py --source sample.mp4 --max-frames 100 --no-display
+```
 
-Example:
+## Output
+
+If you do not provide a custom report path, the app writes a timestamped JSON report into `outputs/`.
+
+Example structure:
 
 ```json
 {
@@ -88,8 +93,8 @@ Example:
 }
 ```
 
-## Notes
+## Limitations
 
-- The model is pre-trained, so it detects only the supported classes listed above.
-- For video and webcam sources, the label counts are accumulated across frames, not deduplicated into unique tracked objects.
-- If you want custom object classes, the next step would be training or fine-tuning a detector on your own dataset.
+- The detector uses a pre-trained model, so it can only recognize the classes listed above.
+- Video and webcam counts are accumulated across frames and are not unique tracked object counts.
+- Custom class support would require training or fine-tuning a separate detector on your own dataset.
